@@ -276,10 +276,10 @@ which sets up the basic template of a Expo app with TypeScript support. Kiss and
 ```json
 {
   "dependencies": {
-    "kiss-for-react": "^2.0.3"
+    "kiss-for-react": "^3.0.0"
   },
   "devDependencies": {
-    "eslint-plugin-kiss-for-react": "^1.0.1"
+    "eslint-plugin-kiss-for-react": "^1.3.1"
   }
 }
 ```
@@ -639,21 +639,22 @@ the server API to evolve independently and with minimal impact on the app.
 The store is created in `app/_layout.tsx` with an **environment**, and a factory that creates the dependencies:
 
 ```typescript
-const environment = Environment.production;
+const env = Environment.production;
 
-const store = createStore<State>({
+const store = createStore<State, Dependencies, Environment>({
   initialState: State.initialState,
-  environment,
-  dependencies: (store) => createDependencies(store),
-  ...
+  env,
+  deps: createDependencies,
+  // Other options omitted.
 });
 ```
 
-The factory gets the store, so it can pick the dependencies from the environment:
+The factory reads `store.env` to choose the services. Kiss types `store.deps` as `unknown` inside the factory
+because the services are still being created.
 
 ```typescript
-export function createDependencies(store: Store<State>): Dependencies {
-  switch (store.environment as Environment) {
+export function createDependencies(store: Store<State, unknown, Environment>): Dependencies {
+  switch (store.env) {
     case Environment.production:
       return new RealDependencies();
     default:
@@ -662,15 +663,11 @@ export function createDependencies(store: Store<State>): Dependencies {
 }
 ```
 
-The store types the environment and the dependencies as `unknown`, so the base action (`business/infra/action.ts`)
-declares typed getters for them. All actions extend this base action, and simply write `this.deps` and `this.env`,
-without casts:
+The base action in `business/infra/action.ts` uses the same type arguments as the store.
+All actions inherit typed access to `this.state`, `this.deps` and `this.env`.
 
 ```typescript
-export abstract class Action extends KissAction<State> {
-  get env(): Environment { return this.store.environment as Environment; }
-  get deps(): Dependencies { return this.store.dependencies as Dependencies; }
-}
+export abstract class Action extends KissAction<State, Dependencies, Environment> {}
 ```
 
 Components don't use the dependencies. They dispatch actions, and the actions use the dependencies.
@@ -683,7 +680,7 @@ also when running tests. This allows us to develop and test the app without real
 To see how this may help during development, open file `app/_layout.tsx` and change the environment to:
 
 ```typescript
-const environment = Environment.simulation;
+const env = Environment.simulation;
 ```
 
 The store then creates `SimulatedDependencies` instead of `RealDependencies`, and the app will have only 25 fake cards in
@@ -693,13 +690,22 @@ This is very helpful for development, as it allows us to create app features tha
 available in the server API. This uncouples the app development from the server development.
 
 In tests, each test creates its own store with its own dependencies. There is nothing global to set up or reset, and no
-module mocking. For example, `fetch-cards-action.test.ts` creates its stores like this:
+module mocking. Here is a simplified example from `fetch-cards-action.test.ts`.
 
 ```typescript
-const store = createStore<State>({
-  initialState: State.initialState,
-  environment: Environment.testing,
-  dependencies: () => new SimulatedDependencies(),
+let store: Store<State, Dependencies, Environment>;
+
+afterEach(() => store.shutdown());
+
+test('FetchCards loads the first page', async () => {
+  store = createStore<State, Dependencies, Environment>({
+    initialState: State.initialState,
+    env: Environment.testing,
+    deps: () => new SimulatedDependencies(),
+  });
+
+  await store.dispatchAndWait(new FetchCards());
+  expect(store.state.cardList.items.length).toBe(20);
 });
 ```
 

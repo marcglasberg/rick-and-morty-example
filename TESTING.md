@@ -58,18 +58,24 @@ Each clause should be on a separate line for clarity. Always end with a period.
 For example, to test that the ToggleLike action toggles a card's liked status:
 
 ```typescript
+import { createStore, Store } from 'kiss-for-react';
+
+let store: Store<State>;
+
+afterEach(() => store.shutdown());
+
 test(`
 Given a card that is not liked.
 When the ToggleLike action is dispatched with that card's ID.
 Then the card should be marked as liked in the state.
 `, async () => {
 
-  // 1. Set up the store with initial state. It's disposed after the test.
-  const store = disposeAfterTest(createStore<State>({
+  // 1. Set up the store with initial state.
+  store = createStore<State>({
     initialState: State.initialState,
     logger: () => {},
     logStateChanges: false
-  }));
+  });
 
   const cardId = '123';
 
@@ -91,8 +97,8 @@ To add a new test for an action:
 1. Create a new file named `action-name.test.ts` in the `__tests__` directory
 2. Import the action, the state, and anything else the test needs
 3. If the action uses the store's dependencies (`this.deps`), give the store fake ones (see below)
-4. Wrap each store in `disposeAfterTest(...)`, and add `afterEach(disposeTestStores)` to the file (both from
-   `test-utils/dispose-after-test.ts`), so that each store is disposed at the end of its test, even if the test fails
+4. Declare `let store` in the suite and create a fresh store in each test or in `beforeEach`.
+   Use `afterEach(() => store.shutdown())` so Jest waits for cleanup even if an assertion fails.
 5. Write your test cases following the BDD pattern described above
 6. Remember to format test descriptions with the Given/When/Then structure on multiple lines
 
@@ -108,6 +114,10 @@ class State {
   ) {}
 }
 
+let store: Store<State>;
+
+afterEach(() => store.shutdown());
+
 test(`
 Given a store with items A, B, C.
 When the SelectItem action is dispatched with indexes 2 and 42.
@@ -116,7 +126,7 @@ And the second case should throw a UserException.
 `, 
 async () => {
 
-  const store = createStore<State>({
+  store = createStore<State>({
     initialState: new State(['A', 'B', 'C'], -1),
   });
   
@@ -137,14 +147,20 @@ modules. So, instead of mocking modules with `jest.mock`, each test creates its 
 own dependencies. There is nothing global to set up or reset between tests:
 
 ```typescript
-const store = createStore<State>({
-  initialState: State.initialState,
-  environment: Environment.testing,
-  dependencies: () => new SimulatedDependencies(),
-});
+let store: Store<State, Dependencies, Environment>;
 
-await store.dispatchAndWait(new FetchCards());
-expect(store.state.cardList.items.length).toBe(20);
+afterEach(() => store.shutdown());
+
+test('FetchCards loads the first page', async () => {
+  store = createStore<State, Dependencies, Environment>({
+    initialState: State.initialState,
+    env: Environment.testing,
+    deps: () => new SimulatedDependencies(),
+  });
+
+  await store.dispatchAndWait(new FetchCards());
+  expect(store.state.cardList.items.length).toBe(20);
+});
 ```
 
 `SimulatedDependencies` returns 25 fake cards, in 2 pages. A test may also create a fake just for

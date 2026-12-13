@@ -6,8 +6,8 @@ import { RealDependencies } from './real-dependencies';
 import { SimulatedDependencies } from './simulated-dependencies';
 
 /** The store calls this once, when it's created, to create the dependencies. */
-export function createDependencies(store: Store<State>): Dependencies {
-  switch (store.environment as Environment) {
+export function createDependencies(store: Store<State, unknown, Environment>): Dependencies {
+  switch (store.env) {
     case Environment.production:
       return new RealDependencies();
     default:

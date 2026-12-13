@@ -1,25 +1,26 @@
-import { createStore } from 'kiss-for-react';
+import { createStore, Store } from 'kiss-for-react';
 import { FetchCards } from '../business/actions/fetch-cards-action';
 import { CardsPage, Dependencies } from '../business/dependencies/dependencies';
 import { SimulatedDependencies } from '../business/dependencies/simulated-dependencies';
 import { Environment } from '../business/infra/environment';
 import { State } from '../business/state/state';
-import { disposeAfterTest, disposeTestStores } from '../test-utils/dispose-after-test';
-
-afterEach(disposeTestStores);
 
 /** Each test creates its own store, with its own dependencies. Nothing global to reset. */
 function createTestStore(dependencies: Dependencies = new SimulatedDependencies()) {
-  return disposeAfterTest(createStore<State>({
+  return createStore<State, Dependencies, Environment>({
     initialState: State.initialState,
-    environment: Environment.testing,
-    dependencies: () => dependencies,
+    env: Environment.testing,
+    deps: () => dependencies,
     logger: () => { },
     logStateChanges: false,
-  }));
+  });
 }
 
 describe('FetchCards Action', () => {
+
+  let store: Store<State, Dependencies, Environment>;
+
+  afterEach(() => store.shutdown());
 
   test(`
     Given the cards have not been fetched yet.
@@ -27,7 +28,7 @@ describe('FetchCards Action', () => {
     Then 20 cards (page 1) should be loaded from the dependencies.
   `, async () => {
 
-    const store = createTestStore();
+    store = createTestStore();
 
     // Given the cards have not been fetched yet.
     expect(store.state.cardList.items.length).toBe(0);
@@ -64,7 +65,7 @@ describe('FetchCards Action', () => {
     Then the second page should be loaded and added to the existing list (total 25 cards).
   `, async () => {
 
-    const store = createTestStore();
+    store = createTestStore();
 
     // Given the first page of cards has been loaded (20 cards total)
     await store.dispatchAndWait(new FetchCards());
@@ -102,7 +103,7 @@ describe('FetchCards Action', () => {
     Then no more cards should be loaded.
   `, async () => {
 
-    const store = createTestStore();
+    store = createTestStore();
 
     // First, fetch page 1
     await store.dispatchAndWait(new FetchCards());
@@ -144,7 +145,7 @@ describe('FetchCards Action', () => {
     }
 
     const dependencies = new RecordingDependencies();
-    const store = createTestStore(dependencies);
+    store = createTestStore(dependencies);
 
     // When the FetchCards action is dispatched twice.
     await store.dispatchAndWait(new FetchCards());

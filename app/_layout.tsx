@@ -1,5 +1,6 @@
 import '../safe-area.css';
 import { createDependencies } from '@/business/dependencies/create-dependencies';
+import { Dependencies } from '@/business/dependencies/dependencies';
 import { AppPersistor } from '@/business/infra/app-persistor';
 import { Environment } from '@/business/infra/environment';
 import { State } from '@/business/state/state';
@@ -36,12 +37,12 @@ export const userExceptionDialog: ShowUserException =
   };
 
 // Change to `Environment.simulation` to run the app with fake cards, without the server.
-const environment = Environment.production;
+const env = Environment.production;
 
-const store = createStore<State>({
+const store = createStore<State, Dependencies, Environment>({
   initialState: State.initialState,
-  environment,
-  dependencies: (store) => createDependencies(store),
+  env,
+  deps: createDependencies,
   // Tells the store when the device is online, for the actions with `checkInternet`.
   // When NetInfo doesn't know yet (`isConnected` is null), assume we are online.
   onlineSource: (setOnline) => NetInfo.addEventListener((s) => setOnline(s.isConnected !== false)),

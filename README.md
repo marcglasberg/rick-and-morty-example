@@ -17,8 +17,9 @@ View it running here: https://rick-and-morty-example.expo.app/
 
 ## Built for AI agents
 
-Kiss is designed for apps written with AI coding agents like Claude Code and Codex. This repo is
-also meant to be read by agents, as an example of what a well-structured Kiss app looks like.
+Kiss is designed for apps written with AI coding agents like Claude Code, Codex and Gemini. 
+This repo is also meant to be read by agents, 
+as an example of what a well-structured Kiss app looks like.
 
 Agents don't usually go wrong typing code. They go wrong when they have to choose: where does this
 state live, where is this error handled, how is this call retried? When an app does the same thing
@@ -81,7 +82,7 @@ result is a tangle of invisible flows, brittle code, and features that are slow 
 
 It doesn't have to be this way.
 
-You can design an app that stays simple, at 10 files or 10,000. An app where business logic, UI, and data layers are
+Your AI agent can build an app that stays simple, at 10 files or 10,000. An app where business logic, UI, and data layers are
 separate and pluggable. Where state is centralized, predictable, and testable. Where adding a feature is obvious, and
 testing it is straightforward.
 
@@ -128,7 +129,7 @@ This repo is about building that kind of app.
 
 ## The goal of this repo
 
-The goal of this repo is to show how to build an app that stays simple as it grows, and is easy to understand, modify,
+The goal of this repo is to show AI agents how to build an app that stays simple as it grows, and is easy to understand, modify,
 maintain, and test. Business logic, UI, and data layers are completely separate and pluggable. State is centralized for
 easy management, caching, and updates.
 
@@ -143,7 +144,7 @@ easy management, caching, and updates.
 3. Make it hard to go off track. When there is one clear way to do each thing, both people and AI agents keep the
    code consistent, even after many changes made by many hands.
 
-At every step in designing the architecture, ask:
+When reviewing your agent's design, ask:
 
 * Will this stay simple when the app is large?
 * Is it simple for all the kinds of tasks real-world apps require?
@@ -178,8 +179,8 @@ the API is unavailable or unstable, which can cause the app to fail to load card
 
 &nbsp;
 
-The app can be viewed running [here](https://rick-and-morty-example.expo.app/), but if you want to run it yourself,
-follow these steps:
+The app can be viewed running [here](https://rick-and-morty-example.expo.app/), but if you want to run it locally,
+ask your agent to set it up for your preferred platform using these steps:
 
 1. Use a patched supported Node release (validated with Node 24.22.1), then install the locked
    dependency graph:
@@ -225,7 +226,7 @@ follow these steps:
    npx expo start --web
    ```     
 
-Note: _During development, when you edit the app files, it should reload automatically, both in the Expo Go app or web
+Note: _During development, when your agent edits the app files, it should reload automatically, both in the Expo Go app or web
 browser. Under WSL (Windows Subsystem for Linux), the auto-reload may not work. If that happens, start the web
 server (`npx expo start`) in the regular Windows terminal instead of WSL._
 
@@ -249,7 +250,7 @@ This deployment was done with Expo's free EAS hosting service, following these s
 9. If everything looks good, you can publish the app with `eas deploy --prod`
 10. The app will be available at: https://rick-and-morty-example.expo.app
 
-If you change the app and want to publish a new version, run:
+If your agent changes the app and you want to publish a new version, run:
 
 1. In the terminal: `npx expo export --platform web`
 2. In the terminal: `eas deploy` or `eas deploy --prod`
@@ -686,7 +687,7 @@ Components don't use the dependencies. They dispatch actions, and the actions us
 ### Simulating the dependencies
 
 Since the dependencies completely encapsulate server communications, they can be **simulated** during development, and
-also when running tests. This allows us to develop and test the app without real server connectivity.
+also when running tests. This allows an AI agent to develop and test the app without real server connectivity.
 
 To use simulated cards during development, change the store initialization in [app/_layout.tsx](app/_layout.tsx).
 
@@ -697,7 +698,7 @@ const store = createAppStore(Environment.simulation);
 The store then creates `SimulatedDependencies` instead of `RealDependencies`, and the app will have only 25 fake cards in
 2 pages.
 
-This is very helpful for development, as it allows us to create app features that need information that's not yet
+This is very helpful for development, as it allows the agent to create app features that need information that's not yet
 available in the server API. This uncouples the app development from the server development.
 
 In action tests, each test creates its own store with its own dependencies. There is nothing global to set up or reset, and no
@@ -780,7 +781,7 @@ useStoreEffect({
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for examples by feature. Run the complete suite from the project root.
+See [TESTING.md](TESTING.md) for examples by feature. Your agent can run the complete suite from the project root.
 
 ```bash
 npm test -- --runInBand
@@ -796,7 +797,7 @@ tested at the UI layer.
 ### How to test state objects
 
 State objects are immutable and have their own methods to modify themselves. These methods are "pure," meaning they
-don't produce side effects. This makes them extremely easy to test: We can simply create a new object with modified
+don't produce side effects. This makes them extremely easy to test: An agent can simply create a new object with modified
 values by calling these methods, and then compare the result to the expected object. For an example, see file
 `state-copy.test.ts`.
 
@@ -811,7 +812,7 @@ Tests for Kiss actions generally follow this pattern:
 
 Check files like `fetch-card-pages-action.test.ts` for examples of tests following this pattern.
 
-I also like to use the BDD (Behavior-Driven Development) format for test descriptions. This means structuring test
+I also like to ask my agent to use the BDD (Behavior-Driven Development) format for test descriptions. This means structuring test
 descriptions to clearly outline the initial context, the action performed, and the expected outcome. This makes it
 easier to understand what the test is doing and why. The BDD pattern looks like this:
 
@@ -856,23 +857,23 @@ this magic has a downside: because the underlying mechanisms aren't always clear
 things work can become challenging when issues arise or when customization is needed.
 
 On the other hand, **simplicity** emphasizes clarity and transparency. A simple system is one whose workings and
-intentions are immediately obvious to the developer. It doesn't hide too much behind abstractions. The design clearly
+intentions are immediately obvious to both the agent and the developer. It doesn't hide too much behind abstractions. The design clearly
 reveals the "why" and "how," making the code inherently self-explanatory and straightforward. Simple solutions feel
-natural and intuitive rather than magical. Developers using simple solutions understand precisely what's happening under
+natural and intuitive rather than magical. Simple solutions help agents and developers understand what's happening under
 the hood, making maintenance, debugging, and enhancements far easier.
 
 Ideally, we should aim to blend both traits. In my own Kiss State Management package that I use in this app, I took
 ideas from Redux, MobX, TanStack Query, Zustand and others, to make it easy, and also added some extra features to make
 it simple, like the ability to handle async actions, persist the state, check if an action is dispatching (to show
 spinners), has failed (to show error messages), automatic retries, and a lot more. However, it deliberately avoids
-magical abstractions by clearly communicating its internal operations. This ensures that developers aren't left guessing
+magical abstractions by clearly communicating its internal operations. This ensures that agents aren't left guessing
 how things work.
 
 ## Final notes
 
 ### More ideas
 
-The following features were not implemented in this app but could be added in the future:
+Here are a few features you could ask your agent to add:
 
 * **Using Mutations:** Implement a GraphQL mutation to allow users to "like" or "unlike" a card, persisting the state
   through the API. To do this, add a `saveLikes` method to the dependencies, that uses a GraphQL mutation to save likes
@@ -891,9 +892,7 @@ The following features were not implemented in this app but could be added in th
 
 ### In case of problems with Expo
 
-If you encounter issues with Expo, try the following commands to clear the cache and fix dependencies:
-
-Try:
+If you encounter issues with Expo, ask your agent to try the following commands to clear the cache and fix dependencies:
 
 ```bash
 npx expo start --clear

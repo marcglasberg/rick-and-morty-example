@@ -1,55 +1,49 @@
+import { Bdd, Feature } from 'easy-bdd-tool-jest';
 import { createStore, Store } from 'kiss-for-react';
 import { SelectCard } from '../src/features/cards/select-card-action';
 import { State } from '../src/core/app-state';
 
-describe('SelectCard Action', () => {
+const feature = new Feature('Card selection');
 
-  let store: Store<State>;
+let store: Store<State>;
 
-  afterEach(() => store.shutdown());
+afterEach(() => store.shutdown());
 
-  test(`
-    Given no card is selected.
-    When we select a card with id "123".
-    Then card "123" is selected.
-  `, async () => {
-    
+Bdd(feature)
+  .scenario('Select the first card')
+  .given('no card is selected.')
+  .when('we select a card with id "123".')
+  .then('card "123" is selected.')
+  .run(async () => {
     store = createStore<State>({
       initialState: State.initialState,
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Given no card is selected.
     expect(store.state.selectedCardId).toBeNull();
 
-    // When we select a card with id "123".
     await store.dispatchAndWait(new SelectCard('123'));
 
-    // Then card "123" is selected.
     expect(store.state.selectedCardId).toBe('123');
   });
 
-  test(`                                             
-    Given card "123" is selected.
-    When we select a card with id "456".
-    Then card "456" is selected.
-  `, async () => {
-    
+Bdd(feature)
+  .scenario('Replace the previous selection')
+  .given('card "123" is selected.')
+  .when('we select a card with id "456".')
+  .then('card "456" is selected.')
+  .run(async () => {
     const initialState = new State({ selectedCardId: '123' });
     store = createStore<State>({
       initialState,
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Given card "123" is selected.
     expect(store.state.selectedCardId).toBe('123');
 
-    // When we select a card with id "456".
     await store.dispatchAndWait(new SelectCard('456'));
 
-    // Then card "456" is selected.
     expect(store.state.selectedCardId).toBe('456');
   });
-});

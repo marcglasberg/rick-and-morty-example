@@ -1,3 +1,4 @@
+import { Bdd, Feature, val } from 'easy-bdd-tool-jest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createStore, Pages } from 'kiss-for-react';
 import { Platform } from 'react-native';
@@ -6,26 +7,28 @@ import { LikedCards } from '../src/features/cards/liked-cards';
 import { ToggleLike } from '../src/features/cards/toggle-like-action';
 import { State } from '../src/core/app-state';
 
+const feature = new Feature('Saving and restoring preferences');
+
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 
-describe('Persistence across native restarts', () => {
-  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  beforeEach(async () => {
-    await AsyncStorage.clear();
-    jest.clearAllMocks();
-    Reflect.deleteProperty(globalThis, 'window');
-  });
-  afterEach(() => {
-    jest.restoreAllMocks();
-    if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor);
-  });
+const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  jest.clearAllMocks();
+  Reflect.deleteProperty(globalThis, 'window');
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor);
+});
 
-  test(`
-Given native execution without a browser window.
-When likes are saved and a new persistor reads them.
-Then likes survive restart using the existing state key.
-`, async () => {
+Bdd(feature)
+  .scenario('Restore likes after a restart')
+  .given('native execution without a browser window.')
+  .when('likes are saved and a new persistor reads them.')
+  .then('likes survive restart using the existing state key.')
+  .run(async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     const state = State.initialState.copy({
       likedCards: new LikedCards([1, 42]),
@@ -47,11 +50,12 @@ Then likes survive restart using the existing state key.
     expect(await AsyncStorage.getItem('state')).toBeNull();
   });
 
-  test(`
-Given native execution without a browser window.
-When the theme is saved and a new persistor reads it.
-Then the theme survives restart.
-`, async () => {
+Bdd(feature)
+  .scenario('Restore the theme after a restart')
+  .given('native execution without a browser window.')
+  .when('the theme is saved and a new persistor reads it.')
+  .then('the theme survives restart.')
+  .run(async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     const state = State.initialState.withColorScheme('dark');
     await new AppPersistor().saveInitialState(state);
@@ -59,19 +63,20 @@ Then the theme survives restart.
     expect(restored?.colorScheme).toBe('dark');
   });
 
-  test.each([
-    ['an array of IDs', '[1,42]'],
-    ['an obsolete object', '{"likedCardIds":[1,42],"colorScheme":"light"}'],
-    ['malformed JSON', '{"likedCards":'],
-    ['an unknown class', '{"likedCards":{"*type":"Unknown"},"colorScheme":null}'],
-    ['a plain object without methods', '{"likedCards":{"ids":[1]},"colorScheme":"dark"}'],
-    ['invalid IDs', '{"likedCards":{"*type":"LikedCards","ids":["1"]},"colorScheme":null}'],
-    ['an invalid theme', '{"likedCards":{"*type":"LikedCards","ids":[1]},"colorScheme":"blue"}'],
-  ])(`
-Given the saved preferences contain %s.
-When the persistor reads them.
-Then it removes only the invalid state and returns no saved preferences.
-`, async (_, serialized) => {
+Bdd(feature)
+  .scenario('Discard invalid preferences without clearing other data')
+  .given('the saved preferences contain <problem>.')
+  .when('the persistor reads them.')
+  .then('it removes only the invalid state and returns no saved preferences.')
+  .example(val('problem', 'an array of IDs'), val('serialized', '[1,42]'))
+  .example(val('problem', 'an obsolete object'), val('serialized', '{"likedCardIds":[1,42],"colorScheme":"light"}'))
+  .example(val('problem', 'malformed JSON'), val('serialized', '{"likedCards":'))
+  .example(val('problem', 'an unknown class'), val('serialized', '{"likedCards":{"*type":"Unknown"},"colorScheme":null}'))
+  .example(val('problem', 'a plain object without methods'), val('serialized', '{"likedCards":{"ids":[1]},"colorScheme":"dark"}'))
+  .example(val('problem', 'invalid IDs'), val('serialized', '{"likedCards":{"*type":"LikedCards","ids":["1"]},"colorScheme":null}'))
+  .example(val('problem', 'an invalid theme'), val('serialized', '{"likedCards":{"*type":"LikedCards","ids":[1]},"colorScheme":"blue"}'))
+  .run(async (ctx) => {
+    const serialized: string = ctx.example.val('serialized');
     jest.replaceProperty(Platform, 'OS', 'ios');
     await AsyncStorage.setItem('other', 'keep');
     await AsyncStorage.setItem('state', serialized);
@@ -81,21 +86,23 @@ Then it removes only the invalid state and returns no saved preferences.
     expect(await AsyncStorage.getItem('other')).toBe('keep');
   });
 
-  test(`
-Given a fresh installation.
-When the persistor finds no saved state.
-Then it skips deletion.
-`, async () => {
+Bdd(feature)
+  .scenario('Leave storage untouched on a fresh install')
+  .given('a fresh installation.')
+  .when('the persistor finds no saved state.')
+  .then('it skips deletion.')
+  .run(async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     expect(await new AppPersistor().readState()).toBeNull();
     expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
   });
 
-  test(`
-Given corrupted preferences at startup.
-When the store becomes ready and the user likes a card.
-Then the app starts with defaults without an alert and the new like survives restart.
-`, async () => {
+Bdd(feature)
+  .scenario('Recover from corrupted preferences at startup')
+  .given('corrupted preferences at startup.')
+  .when('the store becomes ready and the user likes a card.')
+  .then('the app starts with defaults without an alert and the new like survives restart.')
+  .run(async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     await AsyncStorage.setItem('state', '{');
     const showUserException = jest.fn();
@@ -119,11 +126,12 @@ Then the app starts with defaults without an alert and the new like survives res
     expect(restored?.colorScheme).toBeNull();
   });
 
-  test(`
-Given a saved state.
-When the state changes, but not the likes or the theme.
-Then nothing is saved.
-`, async () => {
+Bdd(feature)
+  .scenario('Skip writes when preferences are unchanged')
+  .given('a saved state.')
+  .when('the state changes, but not the likes or the theme.')
+  .then('nothing is saved.')
+  .run(async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     const persistor = new AppPersistor();
     const saved = State.initialState.copy({ likedCards: new LikedCards([1]) });
@@ -133,11 +141,12 @@ Then nothing is saved.
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   });
 
-  test(`
-Given web rendering without a browser window.
-When the persistor initializes or saves state.
-Then it avoids browser storage during server rendering.
-`, async () => {
+Bdd(feature)
+  .scenario('Avoid browser storage during server rendering')
+  .given('web rendering without a browser window.')
+  .when('the persistor initializes or saves state.')
+  .then('it avoids browser storage during server rendering.')
+  .run(async () => {
     jest.replaceProperty(Platform, 'OS', 'web');
     const persistor = new AppPersistor();
     expect(await persistor.readState()).toBeNull();
@@ -148,4 +157,3 @@ Then it avoids browser storage during server rendering.
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
     expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
   });
-});

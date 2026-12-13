@@ -1,122 +1,105 @@
+import { Bdd, Feature } from 'easy-bdd-tool-jest';
 import { createStore, Store } from 'kiss-for-react';
 import { ToggleTheme } from '../src/features/theme/toggle-theme-action';
 import { State } from '../src/core/app-state';
 
-describe('ToggleTheme Action', () => {
+const feature = new Feature('Theme preference');
 
-  let store: Store<State>;
+let store: Store<State>;
 
-  afterEach(() => store.shutdown());
+afterEach(() => store.shutdown());
 
-  test(`
-    Given the current theme is light.
-    When we toggle the theme (ToggleTheme action with no params).
-    Then the theme should change to dark.
-  `, async () => {
-
+Bdd(feature)
+  .scenario('Switch from light to dark')
+  .given('the current theme is light.')
+  .when('we toggle the theme (ToggleTheme action with no params).')
+  .then('the theme should change to dark.')
+  .run(async () => {
     store = createStore<State>({
       initialState: State.initialState.withColorScheme('light'),
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Given the current theme is light.
     expect(store.state.colorScheme).toBe('light');
 
-    // When we toggle the theme (ToggleTheme action with no params).
     await store.dispatchAndWait(new ToggleTheme());
 
-    // Then the theme should change to dark.
     expect(store.state.colorScheme).toBe('dark');
   });
 
-  test(`
-    Given the current theme is dark.
-    When we toggle the theme (ToggleTheme action with no params).
-    Then the theme should change to light.
-  `, async () => {
-    
+Bdd(feature)
+  .scenario('Switch from dark to light')
+  .given('the current theme is dark.')
+  .when('we toggle the theme (ToggleTheme action with no params).')
+  .then('the theme should change to light.')
+  .run(async () => {
     store = createStore<State>({
       initialState: new State({ colorScheme: 'dark' }),
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Given the current theme is dark.
     expect(store.state.colorScheme).toBe('dark');
 
-    // When we toggle the theme (ToggleTheme action with no params).
     await store.dispatchAndWait(new ToggleTheme());
 
-    // Then the theme should change to light.
     expect(store.state.colorScheme).toBe('light');
   });
 
-  test(`
-    Given the current theme is null (system default).
-    When we toggle the theme (ToggleTheme action with no params).
-    Then the theme should change to light.
-  `, async () => {
-
+Bdd(feature)
+  .scenario('Switch from the system default to light')
+  .given('the current theme is null (system default).')
+  .when('we toggle the theme (ToggleTheme action with no params).')
+  .then('the theme should change to light.')
+  .run(async () => {
     store = createStore<State>({
       initialState: State.initialState,
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Given the current theme is null (system default).
     expect(store.state.colorScheme).toBeNull();
 
-    // When we toggle the theme (ToggleTheme action with no params).
     await store.dispatchAndWait(new ToggleTheme());
 
-    // Then the theme should change to light.
     expect(store.state.colorScheme).toBe('light');
   });
 
-  test(`  
-    Given the current theme is light.
-    When we toggle the theme, but specify that the current theme is dark.    
-    Then the theme remais light.
-  `, async () => {
-
-    // Arrange: Create a store with light theme.
+Bdd(feature)
+  .scenario('Keep light mode when the supplied theme is dark')
+  .given('the current theme is light.')
+  .when('we toggle the theme, but specify that the current theme is dark.')
+  .then('the theme remains light.')
+  .run(async () => {
     store = createStore<State>({
       initialState: State.initialState.withColorScheme('light'),
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Check initial state - theme should be light.
     expect(store.state.colorScheme).toBe('light');
 
-    // Act: Dispatch the action with 'dark' theme.
     await store.dispatchAndWait(new ToggleTheme({ currentTheme: 'dark' }));
 
-    // Assert: Theme should now be dark.
     expect(store.state.colorScheme).toBe('light');
   });
 
-  test(`
-    Given the current theme is dark.
-    When we toggle the theme, but specify that the current theme is dark.    
-    Then the theme changes to light.
-  `, async () => {
-
-    // Arrange: Create a store with dark theme.
+Bdd(feature)
+  .scenario('Switch to light mode when both themes are dark')
+  .given('the current theme is dark.')
+  .when('we toggle the theme, but specify that the current theme is dark.')
+  .then('the theme changes to light.')
+  .run(async () => {
     store = createStore<State>({
       initialState: State.initialState.withColorScheme('dark'),
-      logger: () => { }, 
+      logger: () => { },
       logStateChanges: false
     });
 
-    // Check initial state - theme should be dark.
     expect(store.state.colorScheme).toBe('dark');
 
-    // Act: Dispatch the action with 'light' theme.
     await store.dispatchAndWait(new ToggleTheme({ currentTheme: 'dark' }));
 
-    // Assert: Theme should now be light.
     expect(store.state.colorScheme).toBe('light');
-  });  
-});
+  });

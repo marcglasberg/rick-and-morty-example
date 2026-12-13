@@ -1,7 +1,7 @@
 import { createStore, Store } from 'kiss-for-react';
-import { ToggleLike } from '../business/actions/toggle-like-action';
-import { LikedCards } from '../business/state/liked-cards';
-import { State } from '../business/state/state';
+import { ToggleLike } from '../src/features/cards/toggle-like-action';
+import { LikedCards } from '../src/features/cards/liked-cards';
+import { State } from '../src/core/app-state';
 
 describe('ToggleLike Action', () => {
 

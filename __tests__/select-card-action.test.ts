@@ -1,6 +1,6 @@
 import { createStore, Store } from 'kiss-for-react';
-import { SelectCard } from '../business/actions/select-card-action';
-import { State } from '../business/state/state';
+import { SelectCard } from '../src/features/cards/select-card-action';
+import { State } from '../src/core/app-state';
 
 describe('SelectCard Action', () => {
 

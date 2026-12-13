@@ -2,19 +2,29 @@ import React from 'react';
 import { Button } from 'react-native';
 import { Stack } from 'expo-router';
 import CardDetailScreen from '../app/card/[id]/index';
+import HomeScreen from '../app/index';
 import { fireEvent, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import { createStore, Store, StoreProvider } from 'kiss-for-react';
-import { State } from '../business/state/state';
-import { triggerHaptic } from '../components/HapticFeedback';
-import { useOpenCard } from '../hooks/useOpenCard';
+import { DependencyError } from '../src/core/dependencies/dependencies';
+import { State } from '../src/core/app-state';
+import { SimulatedDependencies } from '../src/core/dependencies/simulated-dependencies';
+import { triggerHaptic } from '../src/core/ui/HapticFeedback';
+import { Card } from '../src/features/cards/card';
+import { useOpenCard } from '../src/features/cards/ui/useOpenCard';
 
-jest.mock('../components/HapticFeedback', () => ({ triggerHaptic: jest.fn() }));
+jest.mock('../src/core/ui/HapticFeedback', () => ({ triggerHaptic: jest.fn() }));
+// The icon font is a native asset. The buttons expose their own accessibility labels.
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../src/features/cards/ui/ParallaxScrollView', () => jest.requireActual('react-native').FlatList);
 
 let store: Store<State>;
+let simulation: SimulatedDependencies;
 
 beforeEach(() => {
+  simulation = new SimulatedDependencies();
   store = createStore<State>({
     initialState: State.initialState,
+    deps: () => simulation,
     logger: () => {},
     logStateChanges: false,
   });
@@ -34,10 +44,10 @@ Then one Back returns home and a subsequent card press opens normally.
   function Layout() {
     return <StoreProvider store={store}><Stack /></StoreProvider>;
   }
-  function Detail() { return <Button title="Details loaded" onPress={() => {}} />; }
-  const rendered = await renderRouter({ _layout: Layout, index: Home, 'card/[id]': Detail });
+  const rendered = await renderRouter({ _layout: Layout, index: Home, 'card/[id]': CardDetailScreen });
   await fireEvent.press(screen.getByText('Double open'));
   expect(rendered.getPathname()).toBe('/card/1');
+  expect(await screen.findByText('ID: 1')).toBeTruthy();
   expect(store.state.selectedCardId).toBe('1');
   await testRouter.back('/');
   expect(screen.getByText('Double open')).toBeTruthy();
@@ -47,7 +57,7 @@ Then one Back returns home and a subsequent card press opens normally.
 });
 
 
-test.each(['1', '999999'])(`
+test.each(['999999', 'invalid'])(`
 Given a cold direct detail URL for card %s without loaded card data.
 When Home is chosen from the actual detail screen and a card is pressed.
 Then the existing history does not block opening that card.
@@ -63,13 +73,92 @@ Then the existing history does not block opening that card.
     { _layout: Layout, index: Home, 'card/[id]': CardDetailScreen },
     { initialUrl: `/card/${id}` }
   );
-  expect(screen.getByText('Card not found')).toBeTruthy();
+  expect(await screen.findByText('Card not found')).toBeTruthy();
+  expect(store.state.selectedCardId).toBeNull();
+  expect(screen.queryByText('Retry')).toBeNull();
   await fireEvent.press(screen.getByText('Home'));
   expect(rendered.getPathname()).toBe('/');
   await fireEvent.press(screen.getByText('Open another card'));
   expect(rendered.getPathname()).toBe('/card/2');
+  expect(await screen.findByText('ID: 2')).toBeTruthy();
   expect(store.state.selectedCardId).toBe('2');
   await testRouter.back('/');
+});
+
+async function openDirectLink() {
+  function Home() { return <Button title="Cards" onPress={() => {}} />; }
+  function Layout() {
+    return <StoreProvider store={store}><Stack /></StoreProvider>;
+  }
+  return renderRouter(
+    { _layout: Layout, index: Home, 'card/[id]': CardDetailScreen },
+    { initialUrl: '/card/6' },
+  );
+}
+
+test(`
+Given a direct URL for card 6 without a loaded list or navigation history.
+When the card opens and the user likes it and goes back.
+Then the app opens Home with the like saved and no pages loaded.
+`, async () => {
+  const pending = Promise.withResolvers<Card | null>();
+  const card = await simulation.loadCard('6');
+  const loadCard = jest.spyOn(simulation, 'loadCard').mockReturnValueOnce(pending.promise);
+  const loadCards = jest.spyOn(simulation, 'loadCards');
+  const rendered = await openDirectLink();
+  expect(screen.getByLabelText('Loading card')).toBeTruthy();
+  expect(store.state.selectedCardId).toBeNull();
+  expect(screen.queryByText('Home')).toBeNull();
+  expect(screen.queryByText('Retry')).toBeNull();
+  pending.resolve(card);
+  expect(await screen.findByText('Abadango Cluster Princess')).toBeTruthy();
+  expect(await screen.findByText('ID: 6')).toBeTruthy();
+  expect(store.state.selectedCardId).toBe('6');
+  expect(loadCard).toHaveBeenCalledWith('6');
+  expect(loadCards).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText('Like card'));
+  await fireEvent.press(screen.getByLabelText('Go back'));
+  expect(rendered.getPathname()).toBe('/');
+  expect(store.state.likedCards.isCardLiked('6')).toBe(true);
+  expect(store.state.cards.isEmpty).toBe(true);
+});
+
+test(`
+Given a direct URL and a failed request with no automatic retries.
+When the user retries.
+Then the requested card replaces the error.
+`, async () => {
+  jest.spyOn(simulation, 'loadCard').mockRejectedValueOnce(new DependencyError('Invalid server response'));
+  await openDirectLink();
+  expect(await screen.findByText('Failed to load card.')).toBeTruthy();
+  expect(store.state.selectedCardId).toBeNull();
+  expect(screen.queryByText('Home')).toBeNull();
+  await fireEvent.press(screen.getByText('Retry'));
+  expect(await screen.findByText('ID: 6')).toBeTruthy();
+  expect(await screen.findByText('Abadango Cluster Princess')).toBeTruthy();
+  expect(screen.queryByText('Retry')).toBeNull();
+});
+
+test(`
+Given a card opened by URL.
+When the user returns home and views a different card.
+Then only the last viewed card has a blue border.
+`, async () => {
+  function Layout() {
+    return <StoreProvider store={store}><Stack /></StoreProvider>;
+  }
+  await renderRouter(
+    { _layout: Layout, index: HomeScreen, 'card/[id]': CardDetailScreen },
+    { initialUrl: '/card/6' },
+  );
+  await screen.findByText('ID: 6');
+  await fireEvent.press(screen.getByLabelText('Go back'));
+  expect(await screen.findByTestId('card-6')).toHaveStyle({ borderColor: '#2684FF', borderWidth: 2 });
+  await fireEvent.press(screen.getByText('Rick Sanchez'));
+  await screen.findByText('ID: 1');
+  await testRouter.back('/');
+  expect(screen.getByTestId('card-6')).toHaveStyle({ borderColor: 'transparent' });
+  expect(screen.getByTestId('card-1')).toHaveStyle({ borderColor: '#2684FF' });
 });
 
 

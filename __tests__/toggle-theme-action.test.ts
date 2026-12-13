@@ -1,6 +1,6 @@
 import { createStore, Store } from 'kiss-for-react';
-import { ToggleTheme } from '../business/actions/toggle-theme-action';
-import { State } from '../business/state/state';
+import { ToggleTheme } from '../src/features/theme/toggle-theme-action';
+import { State } from '../src/core/app-state';
 
 describe('ToggleTheme Action', () => {
 

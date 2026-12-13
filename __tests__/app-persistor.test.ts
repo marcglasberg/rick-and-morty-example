@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createStore, Pages } from 'kiss-for-react';
 import { Platform } from 'react-native';
-import { AppPersistor } from '../business/infra/app-persistor';
-import { LikedCards } from '../business/state/liked-cards';
-import { State } from '../business/state/state';
+import { AppPersistor } from '../src/core/app-persistor';
+import { LikedCards } from '../src/features/cards/liked-cards';
+import { ToggleLike } from '../src/features/cards/toggle-like-action';
+import { State } from '../src/core/app-state';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -25,11 +27,22 @@ When likes are saved and a new persistor reads them.
 Then likes survive restart using the existing state key.
 `, async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
-    const state = State.initialState.copy({ likedCards: new LikedCards([1, 42]) });
+    const state = State.initialState.copy({
+      likedCards: new LikedCards([1, 42]),
+      selectedCardId: '42',
+      cards: new Pages([{ cards: [], totalCount: 826, totalPages: 42 }], [1], true),
+    });
     await new AppPersistor().persistDifference(null, state);
-    expect(await AsyncStorage.getItem('state')).toBe('{"likedCardIds":[1,42],"colorScheme":null}');
+    expect(JSON.parse((await AsyncStorage.getItem('state'))!)).toEqual({
+      likedCards: { ids: [1, 42], '*type': 'LikedCards' },
+      colorScheme: null,
+    });
     const restored = await new AppPersistor().readState();
-    expect(restored?.likedCards.ids).toEqual([1, 42]);
+    expect(restored).toBeInstanceOf(State);
+    expect(restored?.likedCards).toBeInstanceOf(LikedCards);
+    expect(restored?.likedCards.isCardLiked('42')).toBe(true);
+    expect(restored?.selectedCardId).toBeNull();
+    expect(restored?.totalCount).toBe(0);
     await new AppPersistor().deleteState();
     expect(await AsyncStorage.getItem('state')).toBeNull();
   });
@@ -41,20 +54,68 @@ Then the theme survives restart.
 `, async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     const state = State.initialState.withColorScheme('dark');
-    await new AppPersistor().persistDifference(null, state);
+    await new AppPersistor().saveInitialState(state);
     const restored = await new AppPersistor().readState();
     expect(restored?.colorScheme).toBe('dark');
   });
 
+  test.each([
+    ['an array of IDs', '[1,42]'],
+    ['an obsolete object', '{"likedCardIds":[1,42],"colorScheme":"light"}'],
+    ['malformed JSON', '{"likedCards":'],
+    ['an unknown class', '{"likedCards":{"*type":"Unknown"},"colorScheme":null}'],
+    ['a plain object without methods', '{"likedCards":{"ids":[1]},"colorScheme":"dark"}'],
+    ['invalid IDs', '{"likedCards":{"*type":"LikedCards","ids":["1"]},"colorScheme":null}'],
+    ['an invalid theme', '{"likedCards":{"*type":"LikedCards","ids":[1]},"colorScheme":"blue"}'],
+  ])(`
+Given the saved preferences contain %s.
+When the persistor reads them.
+Then it removes only the invalid state and returns no saved preferences.
+`, async (_, serialized) => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await AsyncStorage.setItem('other', 'keep');
+    await AsyncStorage.setItem('state', serialized);
+
+    expect(await new AppPersistor().readState()).toBeNull();
+    expect(await AsyncStorage.getItem('state')).toBeNull();
+    expect(await AsyncStorage.getItem('other')).toBe('keep');
+  });
+
   test(`
-Given likes saved by an older version of the app, as an array of IDs.
-When a new persistor reads them.
-Then the likes are restored, and the theme follows the system.
+Given a fresh installation.
+When the persistor finds no saved state.
+Then it skips deletion.
 `, async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
-    await AsyncStorage.setItem('state', '[1,42]');
+    expect(await new AppPersistor().readState()).toBeNull();
+    expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
+  });
+
+  test(`
+Given corrupted preferences at startup.
+When the store becomes ready and the user likes a card.
+Then the app starts with defaults without an alert and the new like survives restart.
+`, async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await AsyncStorage.setItem('state', '{');
+    const showUserException = jest.fn();
+    const store = createStore<State>({
+      initialState: State.initialState,
+      persistor: new AppPersistor(),
+      showUserException,
+      logger: null,
+    });
+    try {
+      await store.ready();
+      expect(store.state).toBe(State.initialState);
+      expect(showUserException).not.toHaveBeenCalled();
+      await store.dispatchAndWait(new ToggleLike('42'));
+    } finally {
+      await store.shutdown();
+    }
+
     const restored = await new AppPersistor().readState();
-    expect(restored?.likedCards.ids).toEqual([1, 42]);
+    expect(restored?.likedCards.ids).toEqual([42]);
     expect(restored?.colorScheme).toBeNull();
   });
 
@@ -68,7 +129,7 @@ Then nothing is saved.
     const saved = State.initialState.copy({ likedCards: new LikedCards([1]) });
     await persistor.persistDifference(null, saved);
     jest.mocked(AsyncStorage.setItem).mockClear();
-    await persistor.persistDifference(saved, saved.copy({ totalCount: 826 }));
+    await persistor.persistDifference(saved, saved.withSelectedCardId('1'));
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   });
 

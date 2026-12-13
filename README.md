@@ -27,6 +27,8 @@ those choices, and this app shows the result:
 
 * **One way to change state.** Every state change is an action (see [Actions](#actions)), so an agent
   that reads one action knows how to write the next.
+* **Code is grouped by feature.** Each [feature directory](#directory-structure) holds its models,
+  actions and UI. For example, the card list and detail screen share the same action for likes.
 * **State is easy to find.** All state lives in one store, made of plain immutable classes
   (see [The State](#the-state)). An agent searching for existing state finds it, instead of
   creating a duplicate.
@@ -276,10 +278,10 @@ which sets up the basic template of a Expo app with TypeScript support. Kiss and
 ```json
 {
   "dependencies": {
-    "kiss-for-react": "^3.0.0"
+    "kiss-for-react": "3.1.0"
   },
   "devDependencies": {
-    "eslint-plugin-kiss-for-react": "^1.3.1"
+    "eslint-plugin-kiss-for-react": "1.3.3"
   }
 }
 ```
@@ -340,7 +342,7 @@ Since the above explanation may feel a bit abstract, let's review it again in mo
    ```typescript
    const isLiked = useSelect((state: State) => state.likedCards.isCardLiked(id));
    ```   
-   This selector is in `app/card/[id]/index.tsx`.
+   This selector is in [CardDetailScreen](src/features/cards/ui/CardDetailScreen.tsx).
 
 2. When prompted by a selector, the store sends the requested state to the UI synchronously. Components render using
    that state. For example, the component may use the `isLiked` boolean to render the heart icon as a gray outline or
@@ -349,21 +351,21 @@ Since the above explanation may feel a bit abstract, let's review it again in mo
 3. Suppose the user interacts with the UI in a way that requires new data from the server. Components then dispatch
    actions (`useDispatch` hook) that are named to reflect the desired change in state. Dispatching an action is the only
    way to change state.
-   Example: the `FetchCards` action (in `business/actions/fetch-cards-action.ts`)can be dispatched in three cases:
-    * Automatically when the main app component mounts (`app/index.tsx`), to load the initial cards.
-    * For pagination, when the user scrolls to the end of the list (`app/index.tsx`).
-    * By the Retry Button (`components/ParallaxScrollView.tsx`). Example:
+   The UI dispatches [FetchCardPages](src/features/cards/fetch-card-pages-action.ts) in three cases.
+    * [HomeScreen](src/features/cards/ui/HomeScreen.tsx) loads the first page once the store is ready.
+    * The same screen requests another page when the user scrolls near the end of the list.
+    * The Retry button in [ParallaxScrollView](src/features/cards/ui/ParallaxScrollView.tsx) requests the page again.
    ```tsx
    <Button
      title="Retry"
-     onPress={() => dispatch(new FetchCards())}
+     onPress={() => dispatch(new FetchCardPages('next'))}
    />
    ```
 
 4. The UI can ask to be notified when an action is running, by using the `useIsWaiting` hook. It can then show a
-   progress indicator. Example, the `isLoading` selector in `components/ParallaxScrollView.tsx`:
+   progress indicator. The `isLoading` selector in `ParallaxScrollView` tracks the request.
    ```typescript
-   const isLoading = useIsWaiting(FetchCards);    
+   const isLoading = useIsWaiting(FetchCardPages);
    ``` 
 
 5. A running action can use three types of information:
@@ -372,23 +374,23 @@ Since the above explanation may feel a bit abstract, let's review it again in mo
     * Data loaded from the server, local device, or third-party services.
       This is done through the **dependencies**, which are injected into the store. They contain all the logic for
       REST or GraphQL calls, hiding those details from the app, and expose a clean interface to the business layer.
-      Actions access them as `this.deps`. Example from the `FetchCards` action
-      (`business/actions/fetch-cards-action.ts`):
+      [FetchCardPages](src/features/cards/fetch-card-pages-action.ts) calls the service through `this.deps`.
    ```typescript
-   const { cards, totalCount, totalPages } = await this.deps.loadCards({ page: nextPage });
+   return (this.deps as Dependencies).loadCards({ page });
    ```
 
 6. The dependencies talk to external services over HTTP. They can use REST or GraphQL, but the app only sees the
-   `Dependencies` interface (in `business/dependencies/dependencies.ts`):
+   [Dependencies interface](src/core/dependencies/dependencies.ts).
    ```typescript
    export interface Dependencies {
      loadCards({ page }: { page: number }): Promise<CardsPage>;
+     loadCard(id: string): Promise<Card | null>;
    }
    ```
 
 7. Inside the dependencies, the external service replies. They parse and map the response into app state models that
-   the app can use directly. For example, `RealDependencies` fetches data from the Rick and Morty API using GraphQL, in
-   `business/dependencies/real-dependencies.ts`.
+   the app can use directly. For example, [RealDependencies](src/core/dependencies/real-dependencies.ts)
+   fetches data from the Rick and Morty API using GraphQL.
 
 8. The dependencies return the result to the action.
 
@@ -431,28 +433,37 @@ humans and AI to understand and modify the app:
     - Arrows 5 and 8: Receive a data request and reply to it
     - Arrows 6 and 7: Contact the server and load from it
 
-## The directories
+## Directory structure
 
-The app has the following directory structure:
+Start in [src/features/](src/features/) when changing a feature. Each feature keeps its immutable
+models and Kiss actions at the top level, with one action per file. Its `ui/` directory contains
+the screens, components and presentation hooks that use them.
 
-* State management in `business/state` with immutable state
-* Kiss actions in `business/actions`
-* Dependencies (services injected into the store, like the GraphQL calls) in `business/dependencies`
-* The base action, the environment and the persistor in `business/infra`
-* UI components in `components`
-* Custom hooks in `hooks`
-* App screens in `app` using Expo Router's file-based routing
-* Tests and mocks in the `__tests__` and `__mocks__` directories
+| Directory | Responsibility |
+| --- | --- |
+| [src/features/cards/](src/features/cards/) | Cards, pagination, selection and likes |
+| [src/features/cards/ui/](src/features/cards/ui/) | Home and detail screens, scrolling, retry and card navigation |
+| [src/features/theme/](src/features/theme/) | The action that changes the theme preference |
+| [src/features/theme/ui/](src/features/theme/ui/) | Theme toggle, colors and hooks that resolve the active theme |
+| [src/core/](src/core/) | App state, base action, store setup, environment and persistence |
+| [src/core/dependencies/](src/core/dependencies/) | Service contracts, real and simulated services, and the factory that selects them |
+| [src/core/ui/](src/core/ui/) | Shared controls, haptic feedback, app frame and fallback screen |
+| [app/](app/) | Expo Router routes, redirects and layouts. Route files re-export their screens. |
+| [__tests__/](__tests__/) and [__mocks__/](__mocks__/) | Jest suites and shared mocks. See [Testing](TESTING.md). |
+
+For example, to change how likes work, open [LikedCards](src/features/cards/liked-cards.ts)
+and [ToggleLike](src/features/cards/toggle-like-action.ts). Both screens dispatch that action.
+To change the theme button shown on the home screen, open [ThemeToggle](src/features/theme/ui/ThemeToggle.tsx)
+in the theme feature. The home screen only needs to render it.
 
 ## The State
 
-In `business/state/state.ts` the app state is defined as an immutable object of type `State`, which includes:
+[src/core/app-state.ts](src/core/app-state.ts) combines the feature data in one immutable `State` object.
 
 ```typescript
-cardList: CardList; // List of cards of type `Card`
-selectedCardId: string | null; // Card we selected to view details
-totalCount: number; // Total number of cards
-totalPages: number; // Total number of pages of 20 cards each
+cards: Pages<CardsPage, number>; // Loaded pages and their page numbers
+linkedCards: readonly Card[]; // Cards loaded individually by URL
+selectedCardId: string | null; // Last card viewed in this session
 likedCards: LikedCards; // List of liked card IDs  
 colorScheme: 'light' | 'dark' | null;
 ```
@@ -461,9 +472,9 @@ The `State` object knows how to modify itself. We call its methods to generate m
 need to access its internal details directly to make modifications. By calling its methods, we obtain a new state object
 reflecting the desired changes. This approach simplifies modifying, reasoning about, and testing the state.
 
-Note that `cardList` and `likedCards`, part of the State, are also immutable objects with their own modification
-methods. This creates a recursive pattern, where each object knows how to modify itself, allowing us to easily generate
-updated copies of the entire state.
+The `cards` field starts as `Pages.empty()`. Each `CardsPage` contains a read-only array of
+cards and the API's totals. `State.totalCount` reads the count from the latest page, and
+`State.findCard(id)` searches the loaded pages for the detail screen.
 
 ## Actions
 
@@ -495,135 +506,136 @@ Let's look at a more complex action:
 
 ### Fetching cards
 
-Cards are fetched by dispatching the `FetchCards` action. The initial part of its code looks like this:
+[FetchCardPages](src/features/cards/fetch-card-pages-action.ts) extends
+[LoadPages](https://kissforreact.org/react/advanced-actions/paged-loading). Kiss supplies the
+reducer. The action tells Kiss where to find the pages, how to load one and when to stop.
 
 ```typescript
-export class FetchCards extends Action {
+export class FetchCardPages extends LoadPages<State, CardsPage, number> {
+  static readonly maxRetries = 3;
+  retry = { on: true, initialDelay: 100, multiplier: 2, maxRetries: FetchCardPages.maxRetries };
+  checkInternet = { dialog: true };
 
-  nonReentrant = true;
-  retry = {on: true}
-  checkInternet = {dialog: true}
+  shouldRetry(error: unknown) {
+    return DependencyError.isRetryable(error);
+  }
+
+  wrapError(error: unknown) {
+    if (!(error instanceof DependencyError)) return super.wrapError(error);
+    return new UserException('Failed to load cards.', { hardCause: error, ifOpenDialog: false });
+  }
+
+  getPagesFromState(state: State) {
+    return state.cards;
+  }
+
+  applyPagesToState(state: State, cards: Pages<CardsPage, number>) {
+    return state.copy({ cards });
+  }
+
+  initialPageParam() {
+    return 1;
+  }
+
+  loadPage(page: number) {
+    return (this.deps as Dependencies).loadCards({ page });
+  }
+
+  nextPageParam(last: CardsPage, _pages: readonly CardsPage[], page: number) {
+    return page < last.totalPages ? page + 1 : null;
+  }
+}
 ```
 
-This configuration specifies:
+`new FetchCardPages('next')` loads page 1 on an empty list and appends one page on each
+subsequent request. The server's `totalPages` determines when the list ends, so pages
+can vary in size. Kiss applies the result to the latest state, preserving likes made
+during the request.
 
-* `nonReentrant = true;` prevents multiple fetches from happening simultaneously.
+Kiss skips a duplicate `'next'` while a load is running. After the final page, it skips
+`'next'` before checking connectivity, so scrolling offline cannot trigger a spurious
+connection error. `LoadPages` already controls concurrency and is incompatible with
+`nonReentrant`.
 
-* `retry = { on: true }` means the action will retry a few times if it fails, helpful for temporary network issues.
+To reload all pages already shown, dispatch `new FetchCardPages('refresh')`. This is also
+the default mode when the constructor receives no argument. Kiss replaces the pages
+together and stops early if the server now reports fewer pages. The UI uses `'next'`
+for initial loading, scrolling and manual retries.
 
-* `checkInternet = { dialog: true }` ensures the app checks internet connectivity before executing the fetch. If there
-  is no connection, it gracefully handles airplane mode by showing a dialog to the user with the message:
-  `"There is no Internet. Please verify your connection"`.
+### Opening a card by URL
 
-Next is the reducer logic:
+Open `/card/6` directly or reload the detail screen. [CardDetailScreen](src/features/cards/ui/CardDetailScreen.tsx)
+reads the ID from Expo Router and dispatches [FetchCard](src/features/cards/fetch-card-action.ts)
+through `useStoreEffect` when the store is ready or the ID changes.
 
-```typescript
-const nextPage = this.state.nextPage();
-if (nextPage === null) return null;
-```
+The action skips the request if `state.findCard(id)` already finds the card. Otherwise it asks
+`this.deps.loadCard(id)` for that character alone. The result goes into `linkedCards` for the
+current session, so opening a link leaves the list's page numbers and order intact.
 
-The `nextPage` method determines whether more pages need to be loaded. If no more pages are available, returning `null`
-ends the action early and cancels the fetch.
+Kiss tracks failures by ID through `scopeKey`. While the request is pending, the screen
+shows only a spinner. An invalid ID or a successful lookup with `character: null` gives
+**Card not found** and a **Home** button. A failed request offers **Retry**. After a
+successful load, Back returns to the list if the link opened without history.
 
-```typescript
-const { cards, totalCount, totalPages }
-  = await this.deps.loadCards({ page: nextPage });
-```
+### Remembering the last card viewed
 
-We now fetch the cards with `this.deps.loadCards()`.
+The URL identifies the requested card. A second `useStoreEffect` tracks the ID of the
+card available in the store. It dispatches [SelectCard](src/features/cards/select-card-action.ts)
+in `onMount` for a cached card or in `onDepsChange` when a lookup succeeds.
+A failed lookup keeps the previous selection. Loading a list page alone selects nothing.
 
-The [dependencies](#dependencies) encapsulate server communication, isolating this logic from the rest of the app. In
-other words, the rest of the app doesn't know or care about how information is loaded. Currently, they use GraphQL, but
-they could use REST or another method without affecting the rest of the application.
+Both screens read `state.selectedCardId` with `useSelect`. The detail screen shows the ID
+below the name. [HomeScreen](src/features/cards/ui/HomeScreen.tsx) draws a thin blue border
+around the matching card once its page loads. The selection lasts for the current session.
 
-This also means the dependencies can be simulated during both development and in tests, so we can develop and test the
-app without needing to connect to the server. This is actually being done in this app, as we'll see later.
+### Loading character images
 
-Finally, the reducer finishes by updating the state:
+[CardImage](src/features/cards/ui/CardImage.tsx) displays a spinner while the portrait
+loads and offers **Retry image** if it fails. Retrying remounts just the image with
+the same URL. The list stays in place and no GraphQL action runs.
 
-```typescript
-// Add the newly fetched cards to the existing list, and update the totals.
-return (state: State) => state.copy({
-  cardList: state.cardList.addCards(cards),
-  totalCount,
-  totalPages,
-});
-```
+Each portrait keeps its own loading status in React. Changing the image URL resets
+that status. Expo Image uses memory and disk caching on native platforms. On the web,
+the browser caches images according to the server's HTTP headers.
 
-Since the cards arrive later, the reducer returns a function that gets the state at that moment, instead of using the
-state from before the `await`. This way, it doesn't overwrite changes that other actions made while the cards were
-loading.
+## Handling failures and retries
 
-## Checking Internet Connection
+Both `FetchCardPages` and `FetchCard` use the same policy. Each layer has a small job.
 
-The `FetchCards` action checks if the device is connected to the internet before running. If there is no connection, it
-displays a dialog with the message "There is no Internet. Please verify your connection." Additionally, a "Retry" button
-appears at the end of the card list, allowing the user to retry fetching cards when back online.
+1. **Check connectivity.** Kiss reads the store's online status before running the
+   reducer. [createAppStore](src/core/create-app-store.ts) connects `onlineSource` to
+   NetInfo. If the device is offline, Kiss skips the request and raises a
+   `UserException`. The list enables the offline dialog with `checkInternet = { dialog: true }`.
+   The detail screen uses `dialog: false` and shows the message inline.
+2. **Classify the failure.** [RealDependencies](src/core/dependencies/real-dependencies.ts)
+   translates urql failures into [DependencyError](src/core/dependencies/dependencies.ts)
+   and keeps the original error in `cause`. It marks network failures without a response
+   and HTTP 408, 429, 500, 502, 503 and 504 as retryable. Cancellations, invalid payloads
+   and GraphQL errors in a successful HTTP response do not trigger automatic retries.
+3. **Decide whether to retry.** The action's `shouldRetry()` checks the classification.
+   Kiss handles the timing and allows up to three retries after the first attempt.
+   Pagination starts immediately and waits 100, 200 and 400 ms after successive
+   transient failures. These waits are separate from the demo delay in the service.
+   Single-card lookups use the default Kiss retry intervals.
+4. **Explain the failure.** If the request still fails, `wrapError()` converts a
+   `DependencyError` into a short `UserException` and preserves the technical error in
+   `hardCause`. The screen shows the message inline, so `ifOpenDialog: false` avoids a
+   second message. Existing user exceptions pass through unchanged. Unexpected errors
+   reach the store's `errorObserver`, which lets them surface in development and logs
+   them with a generic user message in release builds.
 
-This is implemented by setting the `checkInternet = { dialog: true }` property on the action. To avoid showing the
-dialog, set `checkInternet = { dialog: false }` instead. In this case, the "Retry" button will still appear, but no
-dialog will be shown.
-
-Other actions that require checking internet connectivity can similarly use the `checkInternet` property. This
-centralizes internet connectivity logic in one place.
-
-### How is it implemented?
-
-Before running an action with the `checkInternet` property, Kiss checks if the device is online. If it isn't, Kiss
-throws a `UserException` (optionally showing a dialog), which prevents the reducer from running and avoids unnecessary
-network requests.
-
-Kiss knows if the device is online from the store's `onlineSource`. In the browser, Kiss can find out by itself, but in
-React Native the app must tell it. In `app/_layout.tsx`, the store listens to the `NetInfo` library:
-
-```typescript
-const store = createStore<State>({
-  ...
-  onlineSource: (setOnline) => NetInfo.addEventListener((s) => setOnline(s.isConnected !== false)),
-});
-```
-
-Note: `UserException` is provided by Kiss, and the app was set up to automatically show a dialog with an error message
-when this exception is thrown.
-
-```typescript
-export const userExceptionDialog: ShowUserException =
-  (exception, count, next) => {
-    // Use browser's alert on web, and React Native's Alert on mobile.
-  ...
-  };
-
-const store = createStore<State>({
-  initialState: State.initialState,
-  showUserException: userExceptionDialog,
-});
-```
-
-Since the dependencies (that load information with GraphQL) are always called within actions, they can also simply
-throw a `UserException` to show error dialogs to the user.
-
-### Retry button
-
-The `FetchCards` action might fail due to various reasons such as no internet connection, network errors, or server
-errors.
-
-In the scroll-view component that contains the cards, we check if the `FetchCards` action failed by using:
-
-```typescript
-const isFetchCardsFailed = useIsFailed(FetchCards);
-```
-
-If `isFetchCardsFailed` is true, we display a "Retry" button at the end of the card list. Pressing this button simply
-dispatches the `FetchCards` action again, automatically removing the "Retry" button and checking internet connectivity
-again.
+[ParallaxScrollView](src/features/cards/ui/ParallaxScrollView.tsx) uses
+`useIsFailed(FetchCardPages)` to show the footer and `useExceptionFor(FetchCardPages)` to read
+the message. Pressing **Retry** dispatches `new FetchCardPages('next')` again. Previously
+loaded pages stay visible. On a direct link, **Retry** dispatches `new FetchCard(id)`.
 
 ## Dependencies
 
 The dependencies are the services the actions use. Here, that's the code that loads the cards from the server. Instead of
 being imported from modules, they are injected into the store, as recommended by the
-[Kiss docs](https://kissforreact.org). They live in the `business/dependencies` directory:
+[Kiss docs](https://kissforreact.org). They live in [src/core/dependencies/](src/core/dependencies/).
 
-* `dependencies.ts`: The `Dependencies` interface, which is all the actions know about.
+* `dependencies.ts`: The `Dependencies` interface and `DependencyError` describe the service contract.
 * `real-dependencies.ts`: `RealDependencies` loads the cards from the Rick and Morty API, with GraphQL.
 * `simulated-dependencies.ts`: `SimulatedDependencies` returns fake cards, without the server.
 * `create-dependencies.ts`: Creates the dependencies that fit the store's environment.
@@ -636,35 +648,34 @@ the server API to evolve independently and with minimal impact on the app.
 
 ### Injecting them into the store
 
-The store is created in `app/_layout.tsx` with an **environment**, and a factory that creates the dependencies:
+The [root layout](app/_layout.tsx) calls `createAppStore(Environment.production)` once.
+[createAppStore](src/core/create-app-store.ts) passes the environment and the dependency factory to Kiss.
 
 ```typescript
-const env = Environment.production;
-
-const store = createStore<State, Dependencies, Environment>({
-  initialState: State.initialState,
-  env,
-  deps: createDependencies,
-  // Other options omitted.
-});
+export function createAppStore(env: Environment) {
+  return createStore<State, Dependencies, Environment>({
+    initialState: State.initialState,
+    env,
+    deps: createDependencies,
+    // Other options omitted.
+  });
+}
 ```
 
 The factory reads `store.env` to choose the services. Kiss types `store.deps` as `unknown` inside the factory
 because the services are still being created.
 
-```typescript
-export function createDependencies(store: Store<State, unknown, Environment>): Dependencies {
-  switch (store.env) {
-    case Environment.production:
-      return new RealDependencies();
-    default:
-      return new SimulatedDependencies();
-  }
-}
-```
+The [factory](src/core/dependencies/create-dependencies.ts) adds a short delay to list and
+detail requests so the loading indicators are visible in the demo.
 
-The base action in `business/infra/action.ts` uses the same type arguments as the store.
-All actions inherit typed access to `this.state`, `this.deps` and `this.env`.
+| Environment | Card data | Artificial delay |
+| --- | --- | --- |
+| `production` (default) and `staging` | Public Rick and Morty GraphQL API | 200 ms |
+| `simulation` | 25 local cards | 200 ms |
+| `testing` | 25 local cards | None |
+
+The [base action](src/core/action.ts) uses the same type arguments as the store.
+Actions extending this base inherit typed access to `this.state`, `this.deps` and `this.env`.
 
 ```typescript
 export abstract class Action extends KissAction<State, Dependencies, Environment> {}
@@ -677,10 +688,10 @@ Components don't use the dependencies. They dispatch actions, and the actions us
 Since the dependencies completely encapsulate server communications, they can be **simulated** during development, and
 also when running tests. This allows us to develop and test the app without real server connectivity.
 
-To see how this may help during development, open file `app/_layout.tsx` and change the environment to:
+To use simulated cards during development, change the store initialization in [app/_layout.tsx](app/_layout.tsx).
 
 ```typescript
-const env = Environment.simulation;
+const store = createAppStore(Environment.simulation);
 ```
 
 The store then creates `SimulatedDependencies` instead of `RealDependencies`, and the app will have only 25 fake cards in
@@ -689,85 +700,73 @@ The store then creates `SimulatedDependencies` instead of `RealDependencies`, an
 This is very helpful for development, as it allows us to create app features that need information that's not yet
 available in the server API. This uncouples the app development from the server development.
 
-In tests, each test creates its own store with its own dependencies. There is nothing global to set up or reset, and no
-module mocking. Here is a simplified example from `fetch-cards-action.test.ts`.
+In action tests, each test creates its own store with its own dependencies. There is nothing global to set up or reset, and no
+module mocking. Here is a simplified example from `fetch-card-pages-action.test.ts`.
 
 ```typescript
 let store: Store<State, Dependencies, Environment>;
 
 afterEach(() => store.shutdown());
 
-test('FetchCards loads the first page', async () => {
+test('FetchCardPages loads the first page', async () => {
   store = createStore<State, Dependencies, Environment>({
     initialState: State.initialState,
     env: Environment.testing,
     deps: () => new SimulatedDependencies(),
   });
 
-  await store.dispatchAndWait(new FetchCards());
-  expect(store.state.cardList.items.length).toBe(20);
+  await store.dispatchAndWait(new FetchCardPages('next'));
+  expect(store.state.cards.pages[0].cards.length).toBe(20);
 });
 ```
 
 A test can also give the store a fake made just for that test. In the same file, one test uses a fake that records which
-pages the `FetchCards` action asked for.
+pages the `FetchCardPages` action asked for.
 
 ## Card list
 
-When the UI detects the user has scrolled to the end of the card list, it dispatches the `FetchCards` action again,
-implementing infinite scrolling.
+`HomeScreen` selects `state.cards` and flattens the loaded pages for the list with
+`pages.pages.flatMap(page => page.cards)`. When another page is available,
+`onEndReached` dispatches `new FetchCardPages('next')`. The list disables this
+callback while loading and after a failure. Changing the footer's height cannot
+start another request while the error is visible. Press **Retry** to resume.
 
 We use Kiss's hooks:
 
-* `const isLoading = useIsWaiting(FetchCards);` to show a "Loading page..." message with a spinner while a page of
+* `const isLoading = useIsWaiting(FetchCardPages);` to show a "Loading page..." message with a spinner while a page of
   cards is being fetched.
 
-* `const isFetchCardsFailed = useIsFailed(FetchCards);` to show a "Retry" button if the fetch fails.
+* `useRetryAttempts(FetchCardPages)` returns zero for the initial request. When Kiss
+  starts waiting for a retry, the footer shows the attempt number, e.g.
+  **Retrying page 7... (1/3)**. The limit comes from `FetchCardPages.maxRetries`.
+* `useIsFailed(FetchCardPages)` shows a "Retry" button if the fetch fails.
 
 As you can see, we get all this functionality of the card list almost for free, with very little code, just by using the
 state management system itself to monitor that the action is running or has failed.
 
 ## Saving likes and the theme
 
-Likes and the chosen theme are saved locally on the device. When reloading the app, liked cards remain liked, and the
-theme stays the same. This functionality leverages Kiss's "persistor" feature (in `business/infra/app-persistor.ts`),
-which saves the required parts of the state. The cards themselves are not saved, as they are fetched again.
-
-When the state changes, the persistor saves the likes and the theme, but only if they changed:
+[`AppPersistor`](src/core/app-persistor.ts) gives Kiss's `ClassPersistor` just two fields to save
+under the `state` key in AsyncStorage. It skips writes when neither field has changed.
 
 ```typescript
-async persistDifference(lastPersistedState: State | null, newState: State) {
-  if (lastPersistedState !== null
-    && lastPersistedState.likedCards === newState.likedCards
-    && lastPersistedState.colorScheme === newState.colorScheme) return;
-
-  await this.save(newState);
-}
-
-private async save(state: State): Promise<void> {
-  const saved: SavedState = {
-    likedCardIds: [...state.likedCards.ids],
-    colorScheme: state.colorScheme,
-  };
-  await AsyncStorage.setItem('state', JSON.stringify(saved));
+function savedState({ likedCards, colorScheme }: State): SavedState {
+  return { likedCards, colorScheme };
 }
 ```
 
-On app startup, they are read automatically:
+The application state classes have stable names. For example, `@stateClass('LikedCards')` preserves the name
+even when a production build shortens class names. Only `LikedCards` is registered with `ClassPersistor`
+because the theme is a string or `null`. The saved data looks like this.
 
-```typescript
-async readState(): Promise<State | null> {
-  const serialized: string | null = await AsyncStorage.getItem('state');
-  if (serialized === null) return null;
-
-  const saved: SavedState = JSON.parse(serialized);
-
-  return State.initialState.copy({
-    likedCards: new LikedCards(saved.likedCardIds),
-    colorScheme: saved.colorScheme,
-  });
-}
+```json
+{ "likedCards": { "ids": [1, 42], "*type": "LikedCards" }, "colorScheme": "dark" }
 ```
+
+On startup, Kiss restores the `LikedCards` instance, including its methods. The app creates a fresh
+`State` with those likes and the saved theme, then fetches the cards again. If the saved preferences
+are unreadable or incompatible, `AppPersistor` removes only the `state` key and returns `null`.
+Kiss saves the initial state and the app starts with no likes and the system theme.
 
 Kiss waits up to 2 seconds between saves. Since the app may be killed while in the background, before that time ends,
 the app saves the state as soon as it goes to the background (in `app/_layout.tsx`):
@@ -781,10 +780,10 @@ useStoreEffect({
 
 ## Testing
 
-Run the tests with:
+See [TESTING.md](TESTING.md) for examples by feature. Run the complete suite from the project root.
 
 ```bash
-npm run test
+npm test -- --runInBand
 ```
 
 Alternatively, install the Jest extension for VSCode (by Orta) and run the tests by clicking the "Play" icon in the test
@@ -799,7 +798,7 @@ tested at the UI layer.
 State objects are immutable and have their own methods to modify themselves. These methods are "pure," meaning they
 don't produce side effects. This makes them extremely easy to test: We can simply create a new object with modified
 values by calling these methods, and then compare the result to the expected object. For an example, see file
-`state-next-page.test.ts`.
+`state-copy.test.ts`.
 
 ### How to test actions
 
@@ -810,7 +809,7 @@ Tests for Kiss actions generally follow this pattern:
 3. Wait for the actions to complete
 4. Verify the new state
 
-Check files like `fetch-cards-action.test.ts` for examples of tests following this pattern.
+Check files like `fetch-card-pages-action.test.ts` for examples of tests following this pattern.
 
 I also like to use the BDD (Behavior-Driven Development) format for test descriptions. This means structuring test
 descriptions to clearly outline the initial context, the action performed, and the expected outcome. This makes it
@@ -835,21 +834,10 @@ npm run lint
 ```
 
 Note `tsc` doesn't show these errors. Besides the recommended rules, `eslint.config.js` turns on a few opt-in rules for
-this app's conventions: action names without an `Action` suffix (`FetchCards`), action files ending with `-action`, and
-stores that start from `State.initialState`. The [`AGENTS.md`](AGENTS.md) file tells AI agents to run the linter after each change, and fix
+this app's conventions: action names without an `Action` suffix (`FetchCardPages`), action files ending with `-action`, and
+stores that start from `State.initialState`. The `missing-state-class` and `missing-type-name` rules check
+that state classes have a decorator and a stable name. The [`AGENTS.md`](AGENTS.md) file tells AI agents to run the linter after each change, and fix
 all `kiss-for-react/...` errors and warnings. This way, the agent catches these mistakes itself, before you review the code.
-
-## Directory structure
-
-I like using a clean architecture pattern, dividing the app into layers. The UI layer (React components) is separated
-from the business logic layer (Kiss state and actions), which is separated from the data access layer (the
-dependencies).
-
-The current directory structure fits this simple example app well. For a more complex real-world app, I usually prefer
-organizing files by feature rather than by type. This means all files related to a specific feature are kept in the same
-directory instead of separated by type. Today, with advanced IDEs like VSCode or IntelliJ, directory structure isn't as
-important as before, since navigation is often automated. Still, maintaining a clear directory structure helps
-developers better understand the app by keeping all related files together.
 
 ## My Architecture and State Management philosophy
 
